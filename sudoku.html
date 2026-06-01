@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sudoku Go App</title>
+    <style>
+        :root {
+            --bg: #0b1020;
+            --panel: #111833;
+            --panel-2: #162042;
+            --border: rgba(255,255,255,.08);
+            --text: #e8eeff;
+            --muted: #9aa8d1;
+            --accent: #7c8cff;
+            --accent-2: #55d6be;
+            --warn: #ffd166;
+            --danger: #ff6b6b;
+            --cell: #0f1630;
+            --cell-given: #172247;
+            --cell-solved: #10254b;
+            --cell-selected: #2c3f7d;
+            --cell-line: rgba(124,140,255,.22);
+            --shadow: 0 20px 60px rgba(0,0,0,.35);
+        }
+
+        * { box-sizing: border-box; }
+        html, body { height: 100%; }
+        body {
+            margin: 0;
+            font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            background:
+                    radial-gradient(circle at top left, rgba(124,140,255,.18), transparent 30%),
+                    radial-gradient(circle at bottom right, rgba(85,214,190,.12), transparent 30%),
+                    var(--bg);
+            color: var(--text);
+        }
+
+        .app {
+            max-width: 1440px;
+            margin: 0 auto;
+            padding: 24px;
+            display: grid;
+            grid-template-columns: 1.2fr .8fr;
+            gap: 24px;
+            min-height: 100vh;
+        }
+
+        .main, .side {
+            background: linear-gradient(180deg, rgba(255,255,255,.04), transparent), var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 24px;
+            box-shadow: var(--shadow);
+            overflow: hidden;
+        }
+
+        .topbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 16px;
+            padding: 20px 22px;
+            border-bottom: 1px solid var(--border);
+            background: rgba(255,255,255,.03);
+        }
+
+        .title h1 {
+            margin: 0;
+            font-size: 24px;
+            line-height: 1.2;
+        }
+
+        .title p {
+            margin: 6px 0 0;
+            color: var(--muted);
+            font-size: 14px;
+        }
+
+        .status {
+            font-size: 14px;
+            color: var(--muted);
+            padding: 10px 14px;
+            border-radius: 999px;
+            background: rgba(255,255,255,.04);
+            border: 1px solid var(--border);
+            white-space: nowrap;
+        }
+
+        .status.ok { color: #94f7db; }
+        .status.warn { color: #ffe08a; }
+        .status.err { color: #ff9b9b; }
+
+        .content {
+            padding: 22px;
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 18px;
+        }
+
+        .grid-wrap {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 18px;
+            background: var(--panel-2);
+            border: 1px solid var(--border);
+            border-radius: 22px;
+        }
+
+        #grid {
+            width: min(92vw, 620px);
+            aspect-ratio: 1 / 1;
+            display: grid;
+            grid-template-columns: repeat(9, 1fr);
+            grid-template-rows: repeat(9, 1fr);
+            background: #060a18;
+            border: 3px solid rgba(255,255,255,.12);
+            border-radius: 18px;
+            overflow: hidden;
+        }
+
+        .cell {
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: var(--cell);
+            border-right: 1px solid rgba(255,255,255,.05);
+            border-bottom: 1px solid rgba(255,255,255,.05);
+            cursor: pointer;
+            transition: background .15s ease, transform .12s ease, box-shadow .15s ease;
+            user-select: none;
+        }
+
+        .cell:hover { background: #152043; }
+        .cell.selected { background: var(--cell-selected); box-shadow: inset 0 0 0 2px rgba(255,255,255,.12); }
+        .cell.given { background: var(--cell-given); }
+        .cell.solved { background: var(--cell-solved); }
+
+        .cell.row-highlight, .cell.col-highlight, .cell.box-highlight {
+            background: rgba(124,140,255,.11);
+        }
+
+        .cell:nth-child(3n) { border-right: 2px solid rgba(255,255,255,.16); }
+        .cell:nth-child(n+19):nth-child(-n+27),
+        .cell:nth-child(n+46):nth-child(-n+54) {
+            border-bottom: 2px solid rgba(255,255,255,.16);
+        }
+
+        .main-num {
+            font-size: clamp(20px, 3.2vw, 32px);
+            font-weight: 700;
+            color: var(--text);
+            line-height: 1;
+            z-index: 1;
+        }
+
+        .cell.given .main-num { color: #dbe5ff; }
+        .cell.solved .main-num { color: #7cf0d1; }
+
+        .pencil {
+            position: absolute;
+            inset: 5px;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            font-size: 10px;
+            color: rgba(255,255,255,.35);
+            pointer-events: none;
+            opacity: .9;
+        }
+
+        .pencil span {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .toolbar {
+            display: grid;
+            gap: 14px;
+        }
+
+        .row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        button {
+            border: 1px solid var(--border);
+            background: rgba(255,255,255,.04);
+            color: var(--text);
+            padding: 12px 14px;
+            border-radius: 14px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: transform .12s ease, background .15s ease, border-color .15s ease;
+        }
+
+        button:hover { background: rgba(255,255,255,.08); }
+        button:active { transform: translateY(1px); }
+        button.primary { background: linear-gradient(135deg, var(--accent), #5b6cff); border-color: transparent; }
+        button.success { background: linear-gradient(135deg, var(--accent-2), #29bda3); border-color: transparent; color: #06221e; }
+        button.danger { background: rgba(255,107,107,.12); color: #ffd0d0; }
+        button.selected { outline: 2px solid rgba(124,140,255,.55); }
+
+        button:disabled {
+            opacity: .55;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .number-pad {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 10px;
+        }
+
+        .stats, .panel {
+            background: var(--panel-2);
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            padding: 16px;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+        }
+
+        .stat {
+            background: rgba(255,255,255,.04);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 12px;
+        }
+
+        .stat .label { color: var(--muted); font-size: 12px; }
+        .stat .value { font-size: 24px; font-weight: 800; margin-top: 6px; }
+
+        .steps {
+            display: grid;
+            gap: 10px;
+        }
+
+        .step {
+            display: flex;
+            gap: 12px;
+            align-items: flex-start;
+            padding: 12px;
+            border-radius: 14px;
+            background: rgba(255,255,255,.04);
+            border: 1px solid transparent;
+        }
+
+        .step.active {
+            border-color: rgba(124,140,255,.55);
+            background: rgba(124,140,255,.12);
+        }
+
+        .badge {
+            width: 28px;
+            height: 28px;
+            border-radius: 999px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(255,255,255,.08);
+            color: var(--text);
+            font-weight: 700;
+            flex: 0 0 28px;
+        }
+
+        .step strong { display: block; margin-bottom: 2px; }
+        .step span { color: var(--muted); font-size: 13px; line-height: 1.4; }
+
+        .log {
+            max-height: 340px;
+            overflow: auto;
+            display: grid;
+            gap: 8px;
+        }
+
+        .log-entry {
+            padding: 10px 12px;
+            border-radius: 12px;
+            background: rgba(255,255,255,.04);
+            border: 1px solid var(--border);
+            color: var(--text);
+            font-size: 14px;
+        }
+
+        .log-entry.done { border-color: rgba(85,214,190,.3); }
+        .log-entry.mrv { border-color: rgba(255,209,102,.25); }
+        .log-entry.backtrack { border-color: rgba(255,107,107,.28); }
+
+        .side {
+            display: grid;
+            grid-template-rows: auto auto auto 1fr;
+        }
+
+        .side .section {
+            padding: 18px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .side .section:last-child { border-bottom: 0; }
+
+        .section h2 {
+            margin: 0 0 12px;
+            font-size: 16px;
+        }
+
+        .muted { color: var(--muted); font-size: 13px; }
+
+        @media (max-width: 1100px) {
+            .app { grid-template-columns: 1fr; }
+            .side { order: -1; }
+        }
+
+        @media (max-width: 640px) {
+            .app { padding: 12px; }
+            .topbar { flex-direction: column; align-items: flex-start; }
+            .stats-grid { grid-template-columns: repeat(2, 1fr); }
+            .number-pad { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+            button { padding: 11px 12px; }
+        }
+    </style>
+</head>
+<body>
+<div class="app">
+    <main class="main">
+        <div class="topbar">
+            <div class="title">
+                <h1>Sudoku Go App</h1>
+                <p>Bản production tối giản, UI giữ theo bố cục bạn đã viết.</p>
+            </div>
+            <div id="status-text" class="status ok">Sẵn sàng</div>
+        </div>
+
+        <div class="content">
+            <div class="grid-wrap">
+                <div id="grid" aria-label="Sudoku board"></div>
+            </div>
+
+            <div class="toolbar">
+                <div class="row">
+                    <button id="btn-random" class="success">Tạo đề ngẫu nhiên</button>
+                    <button id="btn-solve" class="primary">Giải</button>
+                    <button id="btn-instant">Giải ngay</button>
+                    <button id="btn-reset" class="danger">Reset</button>
+                </div>
+
+                <div class="row">
+                    <button data-preset="0" class="selected">Preset 1</button>
+                    <button data-preset="1">Preset 2</button>
+                    <button data-preset="2">Preset 3</button>
+                </div>
+
+                <div class="row">
+                    <button data-random-level="easy" class="selected">Easy</button>
+                    <button data-random-level="medium">Medium</button>
+                    <button data-random-level="hard">Hard</button>
+                </div>
+
+                <div class="number-pad">
+                    <button data-digit="1">1</button>
+                    <button data-digit="2">2</button>
+                    <button data-digit="3">3</button>
+                    <button data-digit="4">4</button>
+                    <button data-digit="5">5</button>
+                    <button data-digit="6">6</button>
+                    <button data-digit="7">7</button>
+                    <button data-digit="8">8</button>
+                    <button data-digit="9">9</button>
+                    <button data-action="erase">Xóa</button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <aside class="side">
+        <div class="section">
+            <h2>Thuật toán đang chạy</h2>
+            <div class="steps">
+                <div id="step-1" class="step">
+                    <div class="badge">1</div>
+                    <div>
+                        <strong>Quét & nháp</strong>
+                        <span>Loại trừ các số đã có trong hàng, cột và khối.</span>
+                    </div>
+                </div>
+                <div id="step-2" class="step">
+                    <div class="badge">2</div>
+                    <div>
+                        <strong>MRV</strong>
+                        <span>Chọn ô có ít lựa chọn nhất để giảm nhánh tìm kiếm.</span>
+                    </div>
+                </div>
+                <div id="step-3" class="step">
+                    <div class="badge">3</div>
+                    <div>
+                        <strong>Lan truyền</strong>
+                        <span>Cập nhật ràng buộc sau khi điền số mới.</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>Thống kê</h2>
+            <div class="stats-grid">
+                <div class="stat"><div class="label">Bước đã thực hiện</div><div id="stat-steps" class="value">0</div></div>
+                <div class="stat"><div class="label">Lần backtrack</div><div id="stat-backtracks" class="value">0</div></div>
+                <div class="stat"><div class="label">Ô đã điền</div><div id="stat-filled" class="value">0</div></div>
+                <div class="stat"><div class="label">Ô còn lại</div><div id="stat-remaining" class="value">81</div></div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>Tùy chọn hiển thị</h2>
+            <p class="muted">UI này đã giữ các khu vực chính để khớp logic backend/frontend và dễ deploy thực tế.</p>
+        </div>
+
+        <div class="section">
+            <h2>Nhật ký hoạt động</h2>
+            <div id="log-list" class="log"></div>
+        </div>
+    </aside>
+</div>
+
+<script src="sudoku.js"></script>
+</body>
+</html>
